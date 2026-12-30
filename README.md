@@ -33,7 +33,7 @@ Track your Claude.ai session and weekly usage from the macOS menu bar — built 
 
 1. Download the `.dmg` from the [latest release](https://github.com/lumenworksco/-Tokn/releases/latest)
 2. Open it and drag **Tokn** into the **Applications** folder
-3. Launch it — a coloured dot and percentage appear in your menu bar
+3. Launch it — your 5-hour and weekly usage appear stacked in your menu bar
 
 > **First launch:** macOS will say "unidentified developer" since Tokn isn't notarized yet. Right-click **Tokn.app** → **Open** → **Open** to bypass it once.
 
@@ -45,10 +45,10 @@ Track your Claude.ai session and weekly usage from the macOS menu bar — built 
 - **Weekly (7d)** — usage across the current 7-day window
 - **Multiple accounts** — add as many Claude logins as you like; the popover lists every account's 5h and 7d usage at a glance, and the one you select drives the menu bar
 - Colour-coded status: green (safe) → orange (≥50%) → red (≥80%)
-- Menu bar dot updates colour in real time so you can tell at a glance without opening the popover
+- **Both limits in the menu bar** — 5h session stacked over 7d weekly, each colour-coded, with the dot taking the colour of whichever is closer to its limit. Prefer one number? Settings → Menu Bar switches to 5h or 7d only, and to %-only or dot-only styles
 - **Burn rate ETA** — when you're on track to hit the limit before the window resets, the card footer shows both the reset time and "~2h at this pace" simultaneously; disappears automatically when usage slows or the window resets first (appears after a few minutes of use)
 - **Usage history chart** — tap the sparkline on any card to expand a full history chart with dashed warning/critical threshold lines and a time-span label
-- **Smart notifications** — configurable first threshold (50–90%) plus a fixed 100% alert; resets automatically when usage drops so future spikes notify again
+- **Smart notifications** — configurable first threshold (50–90%) plus a fixed 100% alert, and a "limit reset" alert once a limit you hit comes back. Alerts aren't repeated after a relaunch
 - **Game over** — when the weekly limit is used up, the menu bar shows "☠ GAME OVER" until it resets
 - **Auto-updates** — checks for new versions on launch and installs them with one click (or automatically, if you turn that on in Settings). Updates are only installed after the DMG's SHA-256 matches the digest GitHub publishes for the release asset, the app's bundle ID and code signature check out, and the swap is atomic (your current app is untouched if anything fails)
 
@@ -78,18 +78,20 @@ Each session key is stored **only in the macOS Keychain** — never written to d
 
 | Action | How |
 |--------|-----|
-| Open popover | Click the Tokn dot/percentage in your menu bar |
-| Refresh now | Click the **↻** button in the top-right of the popover |
+| Open popover | Click the Tokn usage readout in your menu bar |
+| Refresh now | Click **↻** in the popover, or press **⌘R** |
 | Expand history chart | Tap the sparkline on any card |
 | Change refresh interval | **Settings** → Refresh |
 | Change notification threshold | **Settings** → Notifications → threshold picker |
 | Check for updates | **Settings** → Updates → check for updates |
 | Add another account | **Settings** → Accounts → add account |
-| Switch account shown in menu bar | Click the account's row at the top of the popover |
+| Switch account shown in menu bar | Click the account's row at the top of the popover, or press **⌘1**–**⌘9** |
 | Rename an account | **Settings** → Accounts → edit the name, press return |
-| Replace an expired key | **Settings** → Accounts → key icon |
+| Replace an expired key | **new key** in the popover's error banner, or **Settings** → Accounts → key icon |
 | Remove an account | **Settings** → Accounts → trash icon |
-| Quit | **quit** in the popover footer |
+| Open settings / go back | **⌘,** / **⌘[** |
+| Choose what the menu bar shows | **Settings** → Menu Bar |
+| Quit | **quit** in the popover footer, or **⌘Q** |
 
 ---
 

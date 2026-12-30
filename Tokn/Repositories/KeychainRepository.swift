@@ -4,6 +4,7 @@ import Security
 enum KeychainError: LocalizedError {
     case notFound
     case saveFailed(OSStatus)
+    case readFailed(OSStatus)
     case deleteFailed(OSStatus)
     case encodingFailed
 
@@ -11,6 +12,11 @@ enum KeychainError: LocalizedError {
         switch self {
         case .notFound:              return "Session key not found in Keychain"
         case .saveFailed(let s):     return "Keychain save failed: \(s)"
+        case .readFailed(errSecUserCanceled), .readFailed(errSecAuthFailed):
+            return "Keychain access was denied. Allow Tokn when macOS asks, then refresh."
+        case .readFailed(errSecInteractionNotAllowed):
+            return "Keychain is locked. Unlock your Mac, then refresh."
+        case .readFailed(let s):     return "Keychain read failed: \(s)"
         case .deleteFailed(let s):   return "Keychain delete failed: \(s)"
         case .encodingFailed:        return "Failed to encode session key"
         }
@@ -68,7 +74,7 @@ final class KeychainRepository: Sendable {
 
         guard status == errSecSuccess else {
             if status == errSecItemNotFound { throw KeychainError.notFound }
-            throw KeychainError.saveFailed(status)
+            throw KeychainError.readFailed(status)
         }
 
         guard let data = result as? Data,

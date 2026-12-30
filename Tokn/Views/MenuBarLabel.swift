@@ -6,14 +6,13 @@ struct MenuBarLabel: View {
 
     var body: some View {
         Group {
-            if let data = appModel.usageData, data.weeklyUsage.isExceeded {
-                GameOverLabel()
-            } else if let data = appModel.usageData {
-                ColoredUsageLabel(
-                    utilization: data.sessionUsage.utilization,
-                    color: data.sessionUsage.status.color,
-                    style: appModel.settings.menuBarStyle
-                )
+            if let data = appModel.usageData {
+                RenderedMenuBarLabel(display: MenuBarDisplay(
+                    data: data,
+                    limits: appModel.settings.menuBarLimits,
+                    style: appModel.settings.menuBarStyle,
+                    refreshFailed: appModel.errorMessage != nil
+                ))
             } else if appModel.isLoading {
                 ProgressView().controlSize(.mini).scaleEffect(0.7)
             } else {
@@ -23,10 +22,13 @@ struct MenuBarLabel: View {
     }
 }
 
-// Shown in place of the usage label once the weekly limit is used up,
-// regardless of the chosen menu bar style.
+// macOS strips color from MenuBarExtra labels via template rendering.
+// Rendering to a non-template NSImage preserves the colors; because the image is no longer
+// a template, it picks light- or dark-bar colors itself from the label's color scheme.
 @MainActor
-private struct GameOverLabel: View {
+private struct RenderedMenuBarLabel: View {
+    let display: MenuBarDisplay
+    @Environment(\.colorScheme) private var scheme
     @State private var rendered: NSImage?
 
     var body: some View {
@@ -34,103 +36,120 @@ private struct GameOverLabel: View {
             if let rendered {
                 Image(nsImage: rendered)
             } else {
-                Text("GAME OVER").font(.system(size: 11, weight: .heavy, design: .monospaced))
+                MenuBarLabelContent(display: display, scheme: scheme)
             }
         }
+        .accessibilityLabel(display.accessibilityLabel)
         .onAppear { render() }
+        .onChange(of: display) { _, _ in render() }
+        .onChange(of: scheme)  { _, _ in render() }
     }
 
     private func render() {
-        let red = Color(red: 1.0, green: 0.27, blue: 0.23)
-        let r = ImageRenderer(content:
-            Text("☠ GAME OVER")
-                .font(.system(size: 11, weight: .heavy, design: .monospaced))
-                .foregroundStyle(red)
-                .fixedSize()
-        )
-        r.scale = 2
-        guard let cg = r.cgImage else { return }
-        let img = NSImage(
-            cgImage: cg,
-            size: NSSize(width: CGFloat(cg.width) / 2, height: CGFloat(cg.height) / 2)
-        )
-        img.isTemplate = false
-        rendered = img
+        rendered = MenuBarLabelContent.image(display: display, scheme: scheme)
     }
 }
 
-// macOS strips color from MenuBarExtra labels via template rendering.
-// Rendering to a non-template NSImage preserves the colors.
-@MainActor
-private struct ColoredUsageLabel: View {
-    let utilization: Double
-    let color: Color
-    let style: MenuBarStyle
-    @State private var rendered: NSImage?
+/// The drawn label. Also used offscreen by `image(display:scheme:)`.
+struct MenuBarLabelContent: View {
+    let display: MenuBarDisplay
+    let scheme: ColorScheme
 
     var body: some View {
         Group {
-            if let rendered {
-                Image(nsImage: rendered)
-            } else {
-                placeholderContent
+            if display.gameOver {
+                Text("☠ GAME OVER")
+                    .font(Theme.mono(11, .heavy))
+                    .foregroundStyle(color(.critical))
+            } else if display.isStacked {
+                stacked
+            } else if let item = display.items.first {
+                single(item)
             }
         }
-        .onAppear    { render() }
-        .onChange(of: utilization) { _, _ in render() }
-        .onChange(of: color)       { _, _ in render() }
-        .onChange(of: style)       { _, _ in render() }
+        // Out-of-date numbers stay readable but visibly faded.
+        .opacity(display.isStale ? 0.45 : 1)
+        .fixedSize()
+    }
+
+    // 5h over 7d, small enough to fit both lines in a 22pt menu bar.
+    private var stacked: some View {
+        HStack(spacing: 4) {
+            switch display.style {
+            case .dotOnly:
+                VStack(spacing: 3) {
+                    ForEach(display.items, id: \.tag) { dot($0.status, size: 6) }
+                }
+            case .dotAndPercent:
+                dot(display.dotStatus, size: 7)
+                rows
+            case .percentOnly:
+                rows
+            }
+        }
+    }
+
+    private var rows: some View {
+        Grid(alignment: .trailing, horizontalSpacing: 3, verticalSpacing: -2) {
+            ForEach(display.items, id: \.tag) { item in
+                GridRow {
+                    Text(item.tag)
+                        .foregroundStyle(tagColor)
+                        .gridColumnAlignment(.leading)
+                    // Reserve two-digit width so the item doesn't jitter between 9% and 10%.
+                    ZStack(alignment: .trailing) {
+                        Text("00%").hidden()
+                        Text(item.text).foregroundStyle(color(item.status))
+                    }
+                }
+            }
+        }
+        .font(Theme.mono(9.5, .semibold))
     }
 
     @ViewBuilder
-    private var placeholderContent: some View {
-        switch style {
+    private func single(_ item: MenuBarDisplay.Item) -> some View {
+        switch display.style {
         case .dotAndPercent:
             HStack(spacing: 4) {
-                Circle().fill(color).frame(width: 7, height: 7)
-                Text("\(Int(utilization))%").font(.system(size: 12, weight: .medium, design: .monospaced))
+                dot(item.status, size: 7)
+                percent(item)
             }
         case .percentOnly:
-            Text("\(Int(utilization))%").font(.system(size: 12, weight: .medium, design: .monospaced))
+            percent(item)
         case .dotOnly:
-            Circle().fill(color).frame(width: 8, height: 8)
+            dot(item.status, size: 8)
         }
     }
 
-    private func render() {
-        let source: AnyView
-        switch style {
-        case .dotAndPercent:
-            source = AnyView(
-                HStack(spacing: 4) {
-                    Circle().fill(color).frame(width: 7, height: 7)
-                    Text("\(Int(utilization))%")
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(color)
-                }
-                .fixedSize()
-            )
-        case .percentOnly:
-            source = AnyView(
-                Text("\(Int(utilization))%")
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(color)
-                    .fixedSize()
-            )
-        case .dotOnly:
-            source = AnyView(
-                Circle().fill(color).frame(width: 8, height: 8).fixedSize()
-            )
-        }
+    private func percent(_ item: MenuBarDisplay.Item) -> some View {
+        Text(item.text)
+            .font(Theme.mono(12, .medium))
+            .foregroundStyle(color(item.status))
+    }
 
-        let r = ImageRenderer(content: source)
-        r.scale = 2
-        guard let cg = r.cgImage else { return }
+    private func dot(_ status: UsageStatus, size: CGFloat) -> some View {
+        Circle().fill(color(status)).frame(width: size, height: size)
+    }
+
+    private func color(_ status: UsageStatus) -> Color {
+        scheme == .dark ? status.color : status.lightBackgroundColor
+    }
+
+    private var tagColor: Color {
+        scheme == .dark ? Color(white: 1, opacity: 0.55) : Color(white: 0, opacity: 0.5)
+    }
+
+    @MainActor
+    static func image(display: MenuBarDisplay, scheme: ColorScheme, scale: CGFloat = 2) -> NSImage? {
+        let r = ImageRenderer(content: MenuBarLabelContent(display: display, scheme: scheme))
+        r.scale = scale
+        guard let cg = r.cgImage else { return nil }
         let img = NSImage(
             cgImage: cg,
-            size: NSSize(width: CGFloat(cg.width) / 2, height: CGFloat(cg.height) / 2)
+            size: NSSize(width: CGFloat(cg.width) / scale, height: CGFloat(cg.height) / scale)
         )
         img.isTemplate = false
-        rendered = img
+        return img
     }
 }

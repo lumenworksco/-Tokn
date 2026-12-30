@@ -1,13 +1,25 @@
 import UserNotifications
 import Foundation
 
-@Observable
 @MainActor
 final class NotificationService {
 
     // Per-account, per-type threshold tracking: key = "<account id>.Session" etc.,
-    // value = highest notified threshold
-    private var notifiedAt: [String: Int] = [:]
+    // value = highest notified threshold. Persisted so a relaunch doesn't repeat alerts.
+    private var notifiedAt: [String: Int] {
+        didSet { defaults.set(notifiedAt, forKey: Self.storageKey) }
+    }
+    private let defaults: UserDefaults
+    private let post: (UNNotificationRequest) -> Void
+    private static let storageKey = "com.tokn.notifiedAt"
+
+    /// `post` is swappable so tests never put real alerts on screen.
+    init(defaults: UserDefaults = .standard,
+         post: @escaping (UNNotificationRequest) -> Void = { UNUserNotificationCenter.current().add($0) }) {
+        self.defaults = defaults
+        self.post = post
+        notifiedAt = defaults.dictionary(forKey: Self.storageKey) as? [String: Int] ?? [:]
+    }
 
     func requestPermission() async {
         _ = try? await UNUserNotificationCenter.current()
@@ -37,8 +49,23 @@ final class NotificationService {
             }
         }
 
-        // Reset tracking when usage falls 5pp below the first threshold
-        if pct < max(threshold - 5, 0) { notifiedAt[trackKey] = 0 }
+        // Reset tracking when usage falls 5pp below the first threshold. If the limit had been
+        // hit, that drop means the window reset — tell the user they can carry on.
+        if pct < max(threshold - 5, 0), let previous = notifiedAt[trackKey], previous > 0 {
+            notifiedAt[trackKey] = 0
+            if previous >= 100 { sendReset(name: name, accountId: account.id, label: label) }
+        }
+    }
+
+    private func sendReset(name: String, accountId: UUID, label: String?) {
+        let content = UNMutableNotificationContent()
+        let prefix = label.map { "\($0): " } ?? ""
+        content.title = "Claude limit reset"
+        content.body  = "\(prefix)\(name) limit has reset — you're good to go"
+        content.sound = .default
+        post(UNNotificationRequest(
+            identifier: Self.identifier(accountId: accountId, name: name, threshold: 0),
+            content: content, trigger: nil))
     }
 
     static func identifier(accountId: UUID, name: String, threshold: Int) -> String {
@@ -62,6 +89,6 @@ final class NotificationService {
             content: content,
             trigger: nil
         )
-        UNUserNotificationCenter.current().add(req)
+        post(req)
     }
 }

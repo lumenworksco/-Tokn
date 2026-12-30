@@ -1,8 +1,10 @@
 import Foundation
 
 final class SettingsRepository: @unchecked Sendable {
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
     private let key = "com.tokn.app.settings"
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     func load() -> AppSettings {
         guard let data = defaults.data(forKey: key),

@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct SparklineView: View {
-    let points: [Double]   // 0–100 percentages, oldest first
+    let points: [UsagePoint]   // oldest first
+    let pct: KeyPath<UsagePoint, Double>
     let color: Color
 
     var body: some View {
@@ -22,22 +23,25 @@ struct SparklineView: View {
         }
     }
 
-    // Scale to a local min–max range so any variation fills the chart height.
-    // A flat line (all identical values) renders centered.
+    // x is time (history is thinned, so index spacing would distort it).
+    // y is scaled to a local min–max range so any variation fills the chart height;
+    // a flat line (all identical values) renders centered.
     private func scaled(to size: CGSize) -> [CGPoint] {
-        guard let lo = points.min(), let hi = points.max() else { return [] }
+        let values = points.map { $0[keyPath: pct] }
+        guard let lo = values.min(), let hi = values.max(),
+              let first = points.first?.date, let last = points.last?.date else { return [] }
         let spread  = hi - lo
         // At least 6pp of visible range so tiny movements are still legible
         let padding = max(spread * 0.25, 3)
         let visMin  = max(0,   lo - padding)
         let visMax  = min(100, hi + padding)
         let range   = visMax - visMin
+        let span    = last.timeIntervalSince(first)
 
-        return points.enumerated().map { i, val in
-            let x = CGFloat(i) / CGFloat(points.count - 1) * size.width
-            let norm = range > 0 ? (val - visMin) / range : 0.5
-            let y    = size.height - CGFloat(norm) * size.height
-            return CGPoint(x: x, y: y)
+        return points.map { p in
+            let x = span > 0 ? CGFloat(p.date.timeIntervalSince(first) / span) * size.width : 0
+            let norm = range > 0 ? (p[keyPath: pct] - visMin) / range : 0.5
+            return CGPoint(x: x, y: size.height - CGFloat(norm) * size.height)
         }
     }
 

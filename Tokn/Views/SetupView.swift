@@ -8,11 +8,11 @@ struct SetupView: View {
     @State private var isConnecting = false
     @State private var errorMessage: String?
 
-    private let bg     = Color(red: 0.085, green: 0.085, blue: 0.11)
-    private let cardBg = Color(white: 1, opacity: 0.055)
-    private let stroke = Color(white: 1, opacity: 0.08)
-    private let div    = Color(white: 1, opacity: 0.07)
-    private let accent = Color(red: 0.55, green: 0.36, blue: 0.96)
+    private let bg     = Theme.bg
+    private let cardBg = Theme.cardBg
+    private let stroke = Theme.stroke
+    private let div    = Theme.div
+    private let accent = Theme.accent
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -25,13 +25,13 @@ struct SetupView: View {
                         .lineLimit(1)
                     Text(subtitle)
                         .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Color(white: 0.35))
+                        .foregroundStyle(Color(white: 0.42))
                 }
                 Spacer()
                 if appModel.isSetupComplete {
                     Button("cancel") { appModel.setupMode = nil }
                         .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Color(white: 0.4))
+                        .foregroundStyle(Color(white: 0.42))
                         .buttonStyle(.plain)
                         .disabled(isConnecting)
                 }
@@ -45,11 +45,12 @@ struct SetupView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("SESSION KEY")
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.32))
+                    .foregroundStyle(Color(white: 0.42))
                     .kerning(0.8)
                     .padding(.bottom, 6)
 
                 SecureField("paste your session key…", text: $rawKey)
+                    .onSubmit(connect)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(.white)
@@ -64,18 +65,30 @@ struct SetupView: View {
 
                 Text("claude.ai → DevTools (⌘⌥I), copy the sessionKey cookie\nChrome: Application → Cookies\nSafari: Storage → Cookies")
                     .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(Color(white: 0.28))
+                    .foregroundStyle(Color(white: 0.42))
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, 6)
+
+                Link(destination: URL(string: "https://claude.ai")!) {
+                    HStack(spacing: 3) {
+                        Text("open claude.ai")
+                        Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .semibold))
+                    }
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(accent)
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 12)
 
                 if appModel.setupMode == .add {
                     Text("NAME")
                         .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Color(white: 0.32))
+                        .foregroundStyle(Color(white: 0.42))
                         .kerning(0.8)
                         .padding(.bottom, 6)
 
                     TextField("optional — e.g. work, personal", text: $label)
+                        .onSubmit(connect)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12, design: .monospaced))
                         .foregroundStyle(.white)
@@ -122,7 +135,7 @@ struct SetupView: View {
             .padding(.top, 12)
             .padding(.bottom, 14)
         }
-        .frame(width: 280)
+        .frame(width: 300)
         .background(bg)
     }
 
@@ -149,7 +162,7 @@ struct SetupView: View {
 
     private func connect() {
         let key = rawKey.trimmingCharacters(in: .whitespaces)
-        guard !key.isEmpty else { return }
+        guard !key.isEmpty, !isConnecting else { return }
         isConnecting = true
         errorMessage = nil
 

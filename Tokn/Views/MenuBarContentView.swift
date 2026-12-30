@@ -1,8 +1,6 @@
 import SwiftUI
 import AppKit
 
-private let panelBackground = NSColor(red: 0.085, green: 0.085, blue: 0.11, alpha: 1)
-
 struct MenuBarContentView: View {
     let appModel: AppModel
 
@@ -26,7 +24,7 @@ private struct WindowConfigurator: NSViewRepresentable {
         let view = NSView()
         DispatchQueue.main.async {
             guard let window = view.window else { return }
-            window.backgroundColor = panelBackground
+            window.backgroundColor = Theme.bgNS
             window.appearance = NSAppearance(named: .darkAqua)
             window.isOpaque = true
         }

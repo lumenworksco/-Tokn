@@ -1,8 +1,8 @@
 import Foundation
 
 struct UsageAPIResponse: Decodable {
-    let fiveHour: LimitResponse
-    let sevenDay: LimitResponse
+    let fiveHour: LimitResponse?
+    let sevenDay: LimitResponse?
 
     enum CodingKeys: String, CodingKey {
         case fiveHour = "five_hour"
@@ -11,7 +11,7 @@ struct UsageAPIResponse: Decodable {
 }
 
 struct LimitResponse: Decodable {
-    let utilization: Double
+    let utilization: Double?
     let resetsAt: String?
 
     enum CodingKeys: String, CodingKey {
@@ -21,27 +21,28 @@ struct LimitResponse: Decodable {
 }
 
 extension UsageAPIResponse {
-    func toUsageData() throws -> UsageData {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-
-        func parseDate(_ raw: String?, fallback: TimeInterval) -> Date {
-            guard let raw, let date = formatter.date(from: raw) else {
-                return Date().addingTimeInterval(fallback)
-            }
-            return date
-        }
-
+    // A null utilization means nothing has been used yet. But if neither limit is present the
+    // response format changed — fail loudly rather than show a reassuring 0%.
+    func toUsageData(now: Date = Date()) throws -> UsageData {
+        guard fiveHour != nil || sevenDay != nil else { throw NetworkError.decodingFailed }
         return UsageData(
-            sessionUsage: UsageLimit(
-                utilization: fiveHour.utilization,
-                resetAt: parseDate(fiveHour.resetsAt, fallback: 5 * 3600)
-            ),
-            weeklyUsage: UsageLimit(
-                utilization: sevenDay.utilization,
-                resetAt: parseDate(sevenDay.resetsAt, fallback: 7 * 86400)
-            ),
-            lastUpdated: Date()
+            sessionUsage: Self.limit(fiveHour),
+            weeklyUsage:  Self.limit(sevenDay),
+            lastUpdated:  now
         )
+    }
+
+    private static func limit(_ r: LimitResponse?) -> UsageLimit {
+        UsageLimit(utilization: r?.utilization ?? 0, resetAt: r?.resetsAt.flatMap(parseDate))
+    }
+
+    /// Accepts timestamps with or without fractional seconds ("…00.123Z" and "…00Z").
+    static func parseDate(_ raw: String) -> Date? {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractional.date(from: raw) { return date }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: raw)
     }
 }

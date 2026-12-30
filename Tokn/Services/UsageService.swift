@@ -41,10 +41,11 @@ final class UsageService {
         // so we don't accidentally cache a team org where the user lacks access.
         for org in orgs {
             do {
-                let _: UsageAPIResponse = try await network.get(
+                let response: UsageAPIResponse = try await network.get(
                     "\(baseURL)/organizations/\(org.uuid)/usage",
                     sessionKey: key.value
                 )
+                _ = try response.toUsageData()   // a 200 without any limits isn't a usage endpoint
                 return org
             } catch let err as NetworkError {
                 switch err {

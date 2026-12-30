@@ -145,10 +145,16 @@
     }
     .mb-tokn {
       display: flex; align-items: center; gap: 5px;
-      background: rgba(255,255,255,0.1); padding: 3px 10px;
+      background: rgba(255,255,255,0.1); padding: 2px 8px;
       border-radius: 6px; color: rgba(255,255,255,0.9); font-weight: 600;
       font-variant-numeric: tabular-nums;
     }
+    .mb-rows {
+      display: flex; flex-direction: column; line-height: 1.05;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 9.5px; font-weight: 600;
+    }
+    .mb-tag { color: rgba(255,255,255,0.5); }
     .mb-dot {
       width: 7px; height: 7px; border-radius: 50%;
       background: var(--green);
@@ -320,7 +326,10 @@
       <div class="menubar-strip">
         <div class="mb-tokn">
           <div class="mb-dot" id="mb-dot"></div>
-          <span id="mb-pct">42%</span>
+          <span class="mb-rows">
+            <span><span class="mb-tag">5h</span> <span id="mb-pct">42%</span></span>
+            <span><span class="mb-tag">7d</span> <span style="color:#38ff6a">37%</span></span>
+          </span>
         </div>
         <div style="opacity:.3">●●●</div>
       </div>
@@ -401,7 +410,7 @@
     <div class="feature-card reveal">
       <div class="feature-icon">🎨</div>
       <h3>Colour-coded status</h3>
-      <p>The menu bar dot and usage bars shift from green to orange (≥50%) to red (≥80%) so you can tell at a glance how much runway you have left.</p>
+      <p>The menu bar shows both limits stacked — 5h over 7d — and the dot, numbers and usage bars shift from green to orange (≥50%) to red (≥80%) so you can tell at a glance how much runway you have left.</p>
     </div>
     <div class="feature-card reveal">
       <div class="feature-icon">🔍</div>
@@ -513,6 +522,7 @@
       lblEl.textContent      = lbl;
       lblEl.style.color      = c;
       mbPct.textContent      = pct;
+      mbPct.style.color      = c;
       mbDot.style.background = c;
       mbDot.style.boxShadow  = `0 0 6px ${c}`;
       if (spkLine) spkLine.setAttribute('stroke', c);

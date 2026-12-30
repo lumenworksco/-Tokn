@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Observation
 
 enum AccountError: LocalizedError {
@@ -22,6 +23,7 @@ enum SetupMode: Equatable {
 final class AppModel {
     var accountUsage: [UUID: UsageData] = [:]
     var accountErrors: [UUID: String] = [:]
+    var accountsNeedingNewKey: Set<UUID> = []
     var loadingAccounts: Set<UUID> = []
     var isRefreshing = false
     var setupMode: SetupMode?
@@ -44,16 +46,26 @@ final class AppModel {
     // Selected-account views of the per-account state, so single-account views stay simple.
     var usageData: UsageData? { selectedAccount.flatMap { accountUsage[$0.id] } }
     var errorMessage: String? { selectedAccount.flatMap { accountErrors[$0.id] } }
+    var selectedNeedsNewKey: Bool { selectedAccount.map { accountsNeedingNewKey.contains($0.id) } ?? false }
     var isLoading: Bool { selectedAccount.map { loadingAccounts.contains($0.id) } ?? false }
 
-    private let settingsRepo = SettingsRepository()
+    private let settingsRepo: SettingsRepository
     private let usageService = UsageService()
     let updateChecker = UpdateChecker()
     let autoUpdater = AutoUpdater()
-    let notificationService = NotificationService()
-    let historyService = UsageHistoryService()
+    let notificationService: NotificationService
+    let historyService: UsageHistoryService
 
     private var refreshTask: Task<Void, Never>?
+    private var updateTask: Task<Void, Never>?
+    private var wakeObserver: NSObjectProtocol?
+
+    /// Tests pass a scratch suite so they never touch the user's real settings or history.
+    init(defaults: UserDefaults = .standard) {
+        settingsRepo = SettingsRepository(defaults: defaults)
+        historyService = UsageHistoryService(defaults: defaults)
+        notificationService = NotificationService(defaults: defaults)
+    }
 
     func bootstrap() {
         settings = settingsRepo.load()
@@ -66,7 +78,30 @@ final class AppModel {
 
         Task { await notificationService.requestPermission() }
 
-        Task { await checkForUpdates() }
+        // Menu bar apps run for weeks: check at launch, then once a day.
+        updateTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.checkForUpdates()
+                try? await Task.sleep(for: .seconds(24 * 3600))
+            }
+        }
+
+        // Numbers are hours old after a long sleep; give the network a moment to come back first.
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(5))
+                await self?.refresh()
+                self?.startRefreshLoop()
+            }
+        }
+    }
+
+    /// Called when the popover opens, so it never shows numbers older than `maxAge`.
+    func refreshIfStale(maxAge: TimeInterval = 30) {
+        guard let data = usageData, Date().timeIntervalSince(data.lastUpdated) > maxAge else { return }
+        Task { await refresh() }
     }
 
     /// Moves a pre-multi-account session key, org ID and history onto a first account.
@@ -83,7 +118,7 @@ final class AppModel {
         migrated.selectedAccountId = account.id
         migrated.cachedOrganizationId = nil
         settings = migrated
-        try? legacy.delete()
+        _ = try? legacy.delete()
     }
 
     /// Looks for a newer release. Installs it right away only if the user opted in;
@@ -143,6 +178,7 @@ final class AppModel {
             guard let current = self.account(id) else { return }
             accountUsage[id] = data
             accountErrors[id] = nil
+            accountsNeedingNewKey.remove(id)
             notificationService.check(data, account: current,
                                       accountLabel: settings.accounts.count > 1 ? current.label : nil,
                                       enabled: settings.notificationsEnabled,
@@ -151,6 +187,7 @@ final class AppModel {
         } catch {
             guard self.account(id) != nil else { return }
             accountErrors[id] = error.localizedDescription
+            if case AppError.authenticationFailed = error { accountsNeedingNewKey.insert(id) }
         }
     }
 
@@ -169,6 +206,7 @@ final class AppModel {
             try keychain(for: account).save(key.value)
             updateAccount(replaceId) { $0.organizationId = org.uuid }
             accountErrors[replaceId] = nil
+            accountsNeedingNewKey.remove(replaceId)
             setupMode = nil
             await refreshAccount(replaceId)
             return
@@ -201,6 +239,7 @@ final class AppModel {
         notificationService.forget(id)
         accountUsage[id] = nil
         accountErrors[id] = nil
+        accountsNeedingNewKey.remove(id)
         var updated = settings
         updated.accounts.removeAll { $0.id == id }
         if updated.selectedAccountId == id { updated.selectedAccountId = updated.accounts.first?.id }
@@ -244,13 +283,29 @@ final class AppModel {
 
     private func startRefreshLoop() {
         refreshTask?.cancel()
-        let interval = settings.refreshInterval
+        guard isSetupComplete else { return }
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(interval))
+                guard let delay = self?.nextRefreshDelay() else { return }
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
                 await self?.refresh()
             }
         }
+    }
+
+    private func nextRefreshDelay() -> TimeInterval {
+        let resets = accountUsage.values.flatMap { [$0.sessionUsage.resetAt, $0.weeklyUsage.resetAt] }
+        return Self.nextRefreshDelay(interval: settings.refreshInterval, resets: resets, now: Date())
+    }
+
+    /// The regular interval, or sooner when a window resets first, so the menu bar drops to the
+    /// new window's numbers (and leaves GAME OVER) right after a reset rather than minutes later.
+    nonisolated static func nextRefreshDelay(interval: TimeInterval, resets: [Date?], now: Date) -> TimeInterval {
+        let untilReset = resets.compactMap { $0?.timeIntervalSince(now) }
+            .filter { $0 > 0 }
+            .map { $0 + 5 }       // a few seconds' grace for the server to roll over
+        return max(5, untilReset.min().map { min(interval, $0) } ?? interval)
     }
 
     private func trySaveSettings() {
