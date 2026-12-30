@@ -46,6 +46,7 @@ Track your Claude.ai session and weekly usage from the macOS menu bar — built 
 - **Multiple accounts** — add as many Claude logins as you like; the popover lists every account's 5h and 7d usage at a glance, and the one you select drives the menu bar
 - Colour-coded status: green (safe) → orange (≥50%) → red (≥80%)
 - **Both limits in the menu bar** — 5h session stacked over 7d weekly, each colour-coded, with the dot taking the colour of whichever is closer to its limit. Prefer one number? Settings → Menu Bar switches to 5h or 7d only, and to %-only or dot-only styles
+- **Time through the window** — a line on each usage bar (and "50% through" beside the countdown) shows how much of the 5h or 7d window has passed; fill past the line means you're ahead of an even pace
 - **Burn rate ETA** — when you're on track to hit the limit before the window resets, the card footer shows both the reset time and "~2h at this pace" simultaneously; disappears automatically when usage slows or the window resets first (appears after a few minutes of use)
 - **Usage history chart** — tap the sparkline on any card to expand a full history chart with dashed warning/critical threshold lines and a time-span label
 - **Smart notifications** — configurable first threshold (50–90%) plus a fixed 100% alert, and a "limit reset" alert once a limit you hit comes back. Alerts aren't repeated after a relaunch

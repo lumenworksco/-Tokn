@@ -134,10 +134,12 @@ struct UsageView: View {
         } else if let data = appModel.usageData {
             VStack(spacing: 8) {
                 UsageCard(icon: "timer",    title: "5-hour session", limit: data.sessionUsage,
-                          history: history.inWindow(of: data.sessionUsage, length: 5 * 3600),
+                          windowLength: UsageLimit.sessionWindow,
+                          history: history.inWindow(of: data.sessionUsage, length: UsageLimit.sessionWindow),
                           pct: \.sessionPct)
                 UsageCard(icon: "calendar", title: "Weekly",         limit: data.weeklyUsage,
-                          history: history.inWindow(of: data.weeklyUsage, length: 7 * 86400),
+                          windowLength: UsageLimit.weeklyWindow,
+                          history: history.inWindow(of: data.weeklyUsage, length: UsageLimit.weeklyWindow),
                           pct: \.weeklyPct)
             }
             .padding(10)

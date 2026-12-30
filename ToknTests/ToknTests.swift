@@ -40,6 +40,17 @@ final class UsageLimitTests: XCTestCase {
         XCTAssertFalse(l.hasReset())
     }
 
+    func testElapsedFraction() {
+        let now = Date()
+        func at(_ s: TimeInterval) -> UsageLimit { UsageLimit(utilization: 10, resetAt: now.addingTimeInterval(s)) }
+        XCTAssertEqual(at(2.5 * 3600).elapsedFraction(windowLength: UsageLimit.sessionWindow, now: now)!, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(at(3.5 * 86400).elapsedFraction(windowLength: UsageLimit.weeklyWindow, now: now)!, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(at(5 * 3600).elapsedFraction(windowLength: UsageLimit.sessionWindow, now: now), 0)
+        XCTAssertEqual(at(-60).elapsedFraction(windowLength: UsageLimit.sessionWindow, now: now), 1)        // clamped
+        XCTAssertEqual(at(9 * 3600).elapsedFraction(windowLength: UsageLimit.sessionWindow, now: now), 0)  // clamped
+        XCTAssertNil(UsageLimit(utilization: 0, resetAt: nil).elapsedFraction(windowLength: UsageLimit.sessionWindow))
+    }
+
     func testHasReset() {
         XCTAssertTrue(limit(50, in: -1).hasReset())
         XCTAssertFalse(limit(50, in: 60).hasReset())

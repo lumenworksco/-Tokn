@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.53
+- Each card now shows how far through its window you are: a line on the usage bar plus "50% through" beside the countdown. If the fill passes the line, you're using the limit faster than an even pace. The line replaces the 50%/80% threshold ticks (the bar colour still shows those).
+
 ## 1.0.52
 - The menu bar now shows both limits — 5h session stacked over 7d weekly — by default. Settings → Menu Bar chooses 5h + 7d, 5h only or 7d only; the dot takes the colour of whichever shown limit is closer to its cap. Menu bar colours now adapt to light and dark menu bars, and the item has a VoiceOver label.
 - Refreshed popover: larger percentages, threshold ticks on the progress bars, wall-clock reset times ("resets Sat 23:00"), a countdown that stays live while the popover is open, and an "updated …" line in the header.

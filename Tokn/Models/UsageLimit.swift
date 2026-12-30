@@ -15,6 +15,16 @@ struct UsageLimit: Equatable, Sendable {
 
     var isExceeded: Bool { utilization >= 100 }
 
+    static let sessionWindow: TimeInterval = 5 * 3600
+    static let weeklyWindow:  TimeInterval = 7 * 86400
+
+    /// How far through its window this limit is, 0…1 — 0.5 is halfway through a 5 h session.
+    /// Using more than this fraction of the limit means you're ahead of an even pace.
+    func elapsedFraction(windowLength: TimeInterval, now: Date = Date()) -> Double? {
+        guard let resetAt, windowLength > 0 else { return nil }
+        return min(1, max(0, 1 - resetAt.timeIntervalSince(now) / windowLength))
+    }
+
     /// True once the reported reset time has passed — the numbers belong to an old window.
     func hasReset(now: Date = Date()) -> Bool {
         resetAt.map { $0 <= now } ?? false

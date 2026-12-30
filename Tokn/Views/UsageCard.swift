@@ -4,6 +4,7 @@ struct UsageCard: View {
     let icon: String
     let title: String
     let limit: UsageLimit
+    let windowLength: TimeInterval
     let history: [UsagePoint]
     let pct: KeyPath<UsagePoint, Double>
 
@@ -13,11 +14,12 @@ struct UsageCard: View {
     @State private var showHistory = false
     @State private var showPrecisePct = false
 
-    init(icon: String, title: String, limit: UsageLimit,
+    init(icon: String, title: String, limit: UsageLimit, windowLength: TimeInterval,
          history: [UsagePoint], pct: KeyPath<UsagePoint, Double>) {
         self.icon    = icon
         self.title   = title
         self.limit   = limit
+        self.windowLength = windowLength
         self.history = history
         self.pct     = pct
         _displayed    = State(initialValue: limit.utilization)
@@ -56,9 +58,13 @@ struct UsageCard: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(title), \(Int(limit.utilization)) percent used, \(limit.status.label), \(limit.countdownDescription())")
+            .accessibilityLabel(accessibilitySummary)
 
-            ThresholdBar(fraction: fillFraction, color: limit.status.color)
+            // The marker moves with the clock, so the bar re-evaluates with the countdown.
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                UsageBar(fraction: fillFraction, color: limit.status.color,
+                         elapsed: limit.elapsedFraction(windowLength: windowLength, now: context.date))
+            }
 
             // Sparkline / history chart — tap to toggle between compact and full view
             if history.count >= 3 {
@@ -85,10 +91,17 @@ struct UsageCard: View {
 
             // Countdown + ETA; re-evaluated every 30 s so it stays live while the popover is open.
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                HStack {
-                    Text(limit.countdownDescription(now: context.date))
-                        .foregroundStyle(Color(white: 0.42))
-                    Spacer()
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(limit.countdownDescription(now: context.date))
+                            .foregroundStyle(Color(white: 0.42))
+                        Spacer()
+                        if let elapsed = limit.elapsedFraction(windowLength: windowLength, now: context.date) {
+                            Text("\(Int(elapsed * 100))% through")
+                                .foregroundStyle(Color(white: 0.55))
+                                .help("How far through this window you are — the line on the bar")
+                        }
+                    }
                     if let eta = history.etaDescription(for: limit, pct: pct, now: context.date) {
                         Text(eta)
                             .foregroundStyle(limit.status.color.opacity(0.8))
@@ -108,6 +121,15 @@ struct UsageCard: View {
             displayed    = newVal
             fillFraction = min(newVal / 100, 1)
         }
+    }
+
+    private var accessibilitySummary: String {
+        var parts = ["\(title), \(Int(limit.utilization)) percent used", limit.status.label,
+                     limit.countdownDescription()]
+        if let elapsed = limit.elapsedFraction(windowLength: windowLength) {
+            parts.append("\(Int(elapsed * 100)) percent of the window elapsed")
+        }
+        return parts.joined(separator: ", ")
     }
 
     // Triple-tap to reveal exact decimal precision
@@ -136,31 +158,40 @@ struct UsageCard: View {
     }
 }
 
-// MARK: - ThresholdBar
+// MARK: - UsageBar
 
-/// Progress bar with faint ticks at the warning (50%) and critical (80%) thresholds.
-private struct ThresholdBar: View {
+/// Usage fill plus a marker for how far through the window you are. Fill past the marker
+/// means the limit is being used faster than an even pace.
+private struct UsageBar: View {
     let fraction: Double
     let color: Color
+    let elapsed: Double?
 
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color(white: 1, opacity: 0.07))
-                Capsule()
-                    .fill(color)
-                    .frame(width: max(4, geo.size.width * fraction))
-                    .animation(.spring(response: 0.5, dampingFraction: 0.85), value: fraction)
-                ForEach([0.5, 0.8], id: \.self) { t in
-                    Rectangle()
-                        .fill(Theme.bg.opacity(0.7))
-                        .frame(width: 1.5)
-                        .offset(x: geo.size.width * t)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color(white: 1, opacity: 0.07))
+                    Capsule()
+                        .fill(color)
+                        .frame(width: max(4, geo.size.width * fraction))
+                        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: fraction)
+                }
+                .frame(height: 6)
+                .clipShape(Capsule())
+
+                if let elapsed {
+                    // Outlined in the panel colour so it reads over both the fill and the track.
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(Color(white: 0.92))
+                        .frame(width: 2, height: 12)
+                        .overlay(RoundedRectangle(cornerRadius: 1.5).stroke(Theme.bg, lineWidth: 1))
+                        .offset(x: min(max(0, geo.size.width * elapsed - 1), geo.size.width - 2))
                 }
             }
+            .frame(height: 12)
         }
-        .frame(height: 6)
-        .clipShape(Capsule())
+        .frame(height: 12)
     }
 }
 
